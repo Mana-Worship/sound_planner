@@ -485,21 +485,18 @@ function setActiveWave(card) {
     activeWaveCard = card;
     if (card && card._waveStart) card._waveStart();
 }
-if (IS_TOUCH) {
-    let tStart = null;
-    document.addEventListener('touchstart', e => {
-        const t = e.touches[0];
-        tStart = t ? { x: t.clientX, y: t.clientY } : null;
-    }, { passive: true });
-    document.addEventListener('touchend', e => {
-        const t = e.changedTouches[0];
-        if (!t || !tStart) return;
-        // si el dedo se arrastró (scroll), no cuenta como toque
-        if (Math.hypot(t.clientX - tStart.x, t.clientY - tStart.y) > 12) return;
-        const card = e.target.closest && e.target.closest('#plansGrid .st-card');
-        setActiveWave(card || null);
-    }, { passive: true });
+// En cuanto el dedo toca una tarjeta, se anima su ecualizador (y se detiene el de las demás).
+// Tocar fuera de las tarjetas lo detiene.
+function onFingerDown(e) {
+    let t = e.target;
+    if (t && t.nodeType === 3) t = t.parentElement;   // si toca texto
+    const card = t && t.closest ? t.closest('#plansGrid .st-card') : null;
+    if (card) { if (card !== activeWaveCard) setActiveWave(card); }
+    else if (activeWaveCard) setActiveWave(null);
 }
+document.addEventListener('touchstart', onFingerDown, { passive: true, capture: true });
+document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') onFingerDown(e); }, { passive: true, capture: true });
+
 // detener cuando la tarjeta activa sale de la pantalla (ahorra batería)
 const waveObserver = ('IntersectionObserver' in window) ? new IntersectionObserver(entries => {
     entries.forEach(en => {
@@ -507,7 +504,6 @@ const waveObserver = ('IntersectionObserver' in window) ? new IntersectionObserv
     });
 }, { threshold: 0 }) : null;
 function scheduleCenterWave() {
-    if (!IS_TOUCH) return;
     activeWaveCard = null;   // al re-renderizar, las tarjetas son nuevas
     if (waveObserver) {
         waveObserver.disconnect();

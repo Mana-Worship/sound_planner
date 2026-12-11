@@ -218,3 +218,7 @@ body input:focus, body select:focus, body textarea:focus { border-color: var(--a
 #filterBanner.hidden { display: none !important; }
 body.dd-open #filterBanner { visibility: hidden; }
 body > header, header.st-header { z-index: 50 !important; }
+/* Subtítulo de la tarjeta (ej. "Noches del Espíritu Santo"): baja de línea en vez de cortarse */
+.st-card .st-head { align-items: flex-start; }
+.st-card .st-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
+.st-card .st-tag, .st-card .st-num { flex-shrink: 0; white-space: nowrap; line-height: 1.4; }
