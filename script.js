@@ -267,6 +267,8 @@ window.toggleCustomDropdown = function() {
     const chevron = document.getElementById('dropdownChevron');
     if (list) {
         list.classList.toggle('hidden');
+        // mientras la lista está abierta, la ventana flotante se oculta para no taparla
+        document.body.classList.toggle('dd-open', !list.classList.contains('hidden'));
         if (chevron) {
             chevron.classList.toggle('rotate-180');
         }
@@ -278,6 +280,7 @@ window.addEventListener('click', function(e) {
     const dropdownList = document.getElementById('customDropdownList');
     if (dropdownBtn && dropdownList && !dropdownBtn.contains(e.target) && !dropdownList.contains(e.target)) {
         dropdownList.classList.add('hidden');
+        document.body.classList.remove('dd-open');
         const chevron = document.getElementById('dropdownChevron');
         if (chevron) chevron.classList.remove('rotate-180');
     }
@@ -288,12 +291,12 @@ window.populateMemberDropdown = function() {
     if (!listContainer) return;
     const members = getAllUniqueMembers();
 
-    let html = `<div onclick="selectMember('')" class="px-3.5 py-2.5 rounded-xl cursor-pointer text-gray-300 text-sm font-medium dd-item flex items-center gap-2">🔍 Ver Mi Agenda...</div>`;
+    let html = `<div data-member="" class="px-3.5 py-2.5 rounded-xl cursor-pointer text-gray-300 text-sm font-medium dd-item flex items-center gap-2">🔍 Ver Mi Agenda...</div>`;
 
     members.forEach(m => {
         const isSelected = currentFilterMember === m;
-        html += `<div onclick="selectMember('${m}')" class="px-3.5 py-2.5 rounded-xl cursor-pointer text-sm font-medium dd-item flex items-center justify-between ${isSelected ? 'bg-coralGlow/25 text-white font-bold' : 'text-gray-200'}">
-            <span>${m}</span>
+        html += `<div data-member="${escapeHtml(m)}" class="px-3.5 py-2.5 rounded-xl cursor-pointer text-sm font-medium dd-item flex items-center justify-between ${isSelected ? 'bg-coralGlow/25 text-white font-bold' : 'text-gray-200'}">
+            <span style="pointer-events:none">${escapeHtml(m)}</span>
             ${isSelected ? '<i class="fa-solid fa-check text-coralLight text-xs"></i>' : ''}
         </div>`;
     });
@@ -310,6 +313,7 @@ window.populateMemberDropdown = function() {
 
 window.selectMember = function(memberName) {
     currentFilterMember = memberName;
+    filterShownAt = Date.now();
     const labelEl = document.getElementById('customDropdownLabel');
     if (labelEl) {
         labelEl.textContent = currentFilterMember ? `👤 ${currentFilterMember}` : "🔍 Ver Mi Agenda...";
@@ -317,6 +321,7 @@ window.selectMember = function(memberName) {
 
     const list = document.getElementById('customDropdownList');
     if (list) list.classList.add('hidden');
+    document.body.classList.remove('dd-open');
     const chevron = document.getElementById('dropdownChevron');
     if (chevron) chevron.classList.remove('rotate-180');
 
@@ -367,12 +372,27 @@ function buildDotWave(seedText) {
 function paintDotWave(svg, levels) {
     const rows = Number(svg.dataset.rows);
     const hotFrom = Number(svg.dataset.hot);
-    svg.querySelectorAll('circle').forEach(dot => {
-        const c = Number(dot.dataset.c), k = Number(dot.dataset.k);
-        const on = k < levels[c];
-        dot.setAttribute('fill', on ? (c >= hotFrom ? '#FF4B1F' : '#E9E4DE') : 'rgba(255,255,255,0.07)');
-        dot.setAttribute('opacity', on ? (0.5 + 0.5 * (k / rows)).toFixed(2) : '1');
-    });
+    // cache de puntos por columna: solo se repinta lo que cambió (más fluido en celular)
+    if (!svg._dots) {
+        svg._dots = [];
+        svg.querySelectorAll('circle').forEach(dot => {
+            const c = Number(dot.dataset.c), k = Number(dot.dataset.k);
+            (svg._dots[c] = svg._dots[c] || [])[k] = dot;
+        });
+        svg._painted = [];
+    }
+    for (let c = 0; c < svg._dots.length; c++) {
+        const lv = levels[c];
+        if (svg._painted[c] === lv) continue;
+        const col = svg._dots[c];
+        for (let k = 0; k < col.length; k++) {
+            const dot = col[k]; if (!dot) continue;
+            const on = k < lv;
+            dot.setAttribute('fill', on ? (c >= hotFrom ? '#FF4B1F' : '#E9E4DE') : 'rgba(255,255,255,0.07)');
+            dot.setAttribute('opacity', on ? (0.5 + 0.5 * (k / rows)).toFixed(2) : '1');
+        }
+        svg._painted[c] = lv;
+    }
 }
 
 // Al pasar el mouse, la onda se mueve como un ecualizador real:
@@ -436,7 +456,7 @@ function attachWaveAnimation(card) {
 
     const startWave = () => {
         if (raf || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        last = 0;
+        last = 0; clock = Math.random() * 4;
         // arranca desde la forma estática para que no haya salto inicial
         shown = Array.from({ length: bands }, (_, b) => base[b * BAND] || 1);
         raf = requestAnimationFrame(frame);
@@ -456,34 +476,44 @@ function attachWaveAnimation(card) {
     }
 }
 
-// En celulares (sin hover) se anima la tarjeta que está en el centro de la pantalla
+// En celulares (sin hover): la tarjeta que se toca anima su ecualizador.
+// Un toque en otra tarjeta cambia la animación; tocar fuera o sacarla de pantalla la detiene.
 const IS_TOUCH = window.matchMedia('(hover: none)').matches;
-let centerWaveTicking = false;
-function updateCenterWave() {
-    centerWaveTicking = false;
-    const cards = document.querySelectorAll('#plansGrid .st-card');
-    const mid = window.innerHeight / 2;
-    let best = null, bestDist = Infinity;
-    cards.forEach(card => {
-        const r = card.getBoundingClientRect();
-        const center = r.top + r.height / 2;
-        const dist = Math.abs(center - mid);
-        if (r.bottom > 0 && r.top < window.innerHeight && dist < bestDist) { best = card; bestDist = dist; }
-    });
-    // solo cuenta si la tarjeta está realmente cerca del centro
-    if (best && bestDist > window.innerHeight * 0.3) best = null;
-    cards.forEach(card => {
-        if (card === best) card._waveStart && card._waveStart();
-        else card._waveStop && card._waveStop();
-    });
+let activeWaveCard = null;
+function setActiveWave(card) {
+    if (activeWaveCard && activeWaveCard !== card && activeWaveCard._waveStop) activeWaveCard._waveStop();
+    activeWaveCard = card;
+    if (card && card._waveStart) card._waveStart();
 }
+if (IS_TOUCH) {
+    let tStart = null;
+    document.addEventListener('touchstart', e => {
+        const t = e.touches[0];
+        tStart = t ? { x: t.clientX, y: t.clientY } : null;
+    }, { passive: true });
+    document.addEventListener('touchend', e => {
+        const t = e.changedTouches[0];
+        if (!t || !tStart) return;
+        // si el dedo se arrastró (scroll), no cuenta como toque
+        if (Math.hypot(t.clientX - tStart.x, t.clientY - tStart.y) > 12) return;
+        const card = e.target.closest && e.target.closest('#plansGrid .st-card');
+        setActiveWave(card || null);
+    }, { passive: true });
+}
+// detener cuando la tarjeta activa sale de la pantalla (ahorra batería)
+const waveObserver = ('IntersectionObserver' in window) ? new IntersectionObserver(entries => {
+    entries.forEach(en => {
+        if (!en.isIntersecting && en.target === activeWaveCard) setActiveWave(null);
+    });
+}, { threshold: 0 }) : null;
 function scheduleCenterWave() {
-    if (!IS_TOUCH || centerWaveTicking) return;
-    centerWaveTicking = true;
-    requestAnimationFrame(updateCenterWave);
+    if (!IS_TOUCH) return;
+    activeWaveCard = null;   // al re-renderizar, las tarjetas son nuevas
+    if (waveObserver) {
+        waveObserver.disconnect();
+        document.querySelectorAll('#plansGrid .st-card').forEach(c => waveObserver.observe(c));
+    }
 }
-window.addEventListener('scroll', scheduleCenterWave, { passive: true });
-window.addEventListener('resize', scheduleCenterWave);
 
 window.renderMainView = function() {
     if (!window.dataReady) {
@@ -631,7 +661,38 @@ window.renderMainView = function() {
     } else {
         filterBanner.classList.add('hidden');
     }
+    positionFilterBanner();
 }
+
+// Ventana flotante del filtro: fija debajo del header, se mantiene al hacer scroll
+function positionFilterBanner() {
+    const banner = document.getElementById('filterBanner');
+    const main = document.querySelector('body > main');
+    if (!banner) return;
+    if (banner.classList.contains('hidden')) {
+        if (main) main.style.paddingTop = '';
+        return;
+    }
+    const header = document.querySelector('body > header');
+    const top = header ? Math.max(0, header.getBoundingClientRect().height) + 12 : 12;
+    banner.style.top = top + 'px';
+    // deja espacio arriba para que al inicio no tape el resumen
+    if (main) main.style.paddingTop = (banner.offsetHeight + 12) + 'px';
+}
+window.addEventListener('resize', positionFilterBanner);
+
+// Cerrar la ventana flotante al hacer clic en cualquier otro lado.
+// Se usa pointerdown (antes del clic) para que nunca choque con la selección de la agenda.
+let filterShownAt = 0;
+document.addEventListener('pointerdown', function(e) {
+    if (!currentFilterMember) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (IS_TOUCH && t.closest('#plansGrid .st-card')) return;   // en celular, tocar tarjeta = animar
+    if (t.closest('#filterBanner, #customDropdownBtn, #customDropdownList, #clearBtn')) return;
+    window.clearFilter();
+}, true);
+
 
 window.openAuthModal = function() {
     document.getElementById('adminPasswordInput').value = '';
@@ -873,3 +934,28 @@ setTimeout(function () {
         window.renderMainView();
     }
 }, 8000);
+
+
+// Selección en la lista de la agenda: un solo evento delegado en la lista.
+// Con mouse se elige al presionar (mousedown), así nunca se pierde el clic aunque algo se repinte.
+// En pantallas táctiles se elige al soltar (click), para poder hacer scroll en la lista.
+(function setupAgendaList() {
+    const list = document.getElementById('customDropdownList');
+    if (!list) return;
+    const pick = (e) => {
+        const item = e.target.closest && e.target.closest('[data-member]');
+        if (!item || !list.contains(item)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.selectMember(item.getAttribute('data-member'));
+    };
+    let lastType = '';
+    list.addEventListener('pointerdown', (e) => {
+        lastType = e.pointerType;
+        if (e.pointerType === 'mouse' && e.button === 0) pick(e);
+    });
+    list.addEventListener('click', (e) => {
+        if (lastType === 'mouse') { e.stopPropagation(); return; }   // ya se eligió al presionar
+        pick(e);
+    });
+})();

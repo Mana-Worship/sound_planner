@@ -14,11 +14,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <!-- Firebase SDK (Modular CDN) -->
-    <script type="module" src="firebase.js?v=25"></script>
+    <script type="module" src="firebase.js?v=32"></script>
 
 
-    <script src="tailwind-config.js?v=25"></script>
-    <link rel="stylesheet" href="style.css?v=25">
+    <script src="tailwind-config.js?v=32"></script>
+    <link rel="stylesheet" href="style.css?v=32">
 </head>
 <body class="min-h-screen pb-20">
 
@@ -71,6 +71,19 @@
         </div>
     </header>
 
+        <!-- Active Filter Indicator Banner -->
+    <div id="filterBanner" class="hidden st-float-banner p-5 rounded-3xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+            <i class="fa-solid fa-user-tag text-coralLight text-xl mt-1"></i>
+            <div>
+                <p class="text-sm text-gray-200 font-medium">Mostrando participaciones de: <strong id="filterMemberName" class="text-white text-base font-bold"></strong></p>
+                <p class="text-xs text-rose-200 font-medium mt-1 leading-relaxed" id="filterDetailedSchedule"></p>
+                <p class="text-xs text-gray-300 font-normal mt-0.5" id="filterStats"></p>
+            </div>
+        </div>
+        <button onclick="clearFilter()" class="text-xs text-rose-200 hover:text-white underline font-semibold transition whitespace-nowrap self-start sm:self-center">Ver todos los servicios</button>
+    </div>
+
     <!-- MAIN CONTAINER -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
         <!-- Modal de Autenticación Admin -->
@@ -89,19 +102,6 @@
                     <button onclick="submitAuth()" class="btn-coral text-sm">Enter</button>
                 </div>
             </div>
-        </div>
-
-        <!-- Active Filter Indicator Banner -->
-        <div id="filterBanner" class="hidden mb-10 p-5 rounded-3xl glow-coral-pill flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 backdrop-blur-md">
-            <div class="flex items-start gap-3.5">
-                <i class="fa-solid fa-user-tag text-coralLight text-xl mt-1"></i>
-                <div>
-                    <p class="text-sm text-gray-200 font-medium">Mostrando participaciones de: <strong id="filterMemberName" class="text-white text-base font-bold"></strong></p>
-                    <p class="text-xs text-rose-200 font-medium mt-1 leading-relaxed" id="filterDetailedSchedule"></p>
-                    <p class="text-xs text-gray-300 font-normal mt-0.5" id="filterStats"></p>
-                </div>
-            </div>
-            <button onclick="clearFilter()" class="text-xs text-rose-200 hover:text-white underline font-semibold transition whitespace-nowrap self-start sm:self-center">Ver todos los servicios</button>
         </div>
 
         <!-- Resumen del Mes -->
@@ -205,6 +205,6 @@
     </div>
 
     <!-- APPLICATION LOGIC -->
-    <script src="script.js?v=3"></script>
+    <script src="script.js?v=32"></script>
 </body>
 </html>
