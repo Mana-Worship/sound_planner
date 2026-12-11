@@ -454,8 +454,9 @@ function attachWaveAnimation(card) {
         raf = requestAnimationFrame(frame);
     };
 
-    const startWave = () => {
-        if (raf || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const startWave = (force) => {
+        if (raf) return;
+        if (force !== true && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         last = 0; clock = Math.random() * 4;
         // arranca desde la forma estática para que no haya salto inicial
         shown = Array.from({ length: bands }, (_, b) => base[b * BAND] || 1);
@@ -468,12 +469,12 @@ function attachWaveAnimation(card) {
         paintDotWave(svg, base);
     };
     card._waveStart = startWave;
+    card._waveRunning = () => !!raf;
     card._waveStop = stopWave;
 
-    if (!window.matchMedia('(hover: none)').matches) {
-        card.addEventListener('mouseenter', startWave);
-        card.addEventListener('mouseleave', stopWave);
-    }
+    // Hover solo con mouse real: los toques del dedo nunca disparan ni detienen el hover
+    card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') startWave(); });
+    card.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && card !== activeWaveCard) stopWave(); });
 }
 
 // En celulares (sin hover): la tarjeta que se toca anima su ecualizador.
@@ -483,16 +484,21 @@ let activeWaveCard = null;
 function setActiveWave(card) {
     if (activeWaveCard && activeWaveCard !== card && activeWaveCard._waveStop) activeWaveCard._waveStop();
     activeWaveCard = card;
-    if (card && card._waveStart) card._waveStart();
+    if (card && card._waveStart) card._waveStart(true);
 }
+// vigilante: si la tarjeta elegida con el dedo dejó de animarse por cualquier motivo, se reanuda
+setInterval(() => {
+    if (activeWaveCard && activeWaveCard.isConnected && activeWaveCard._waveRunning && !activeWaveCard._waveRunning()) {
+        activeWaveCard._waveStart(true);
+    }
+}, 500);
 // En cuanto el dedo toca una tarjeta, se anima su ecualizador (y se detiene el de las demás).
 // Tocar fuera de las tarjetas lo detiene.
 function onFingerDown(e) {
     let t = e.target;
     if (t && t.nodeType === 3) t = t.parentElement;   // si toca texto
     const card = t && t.closest ? t.closest('#plansGrid .st-card') : null;
-    if (card) { if (card !== activeWaveCard) setActiveWave(card); }
-    else if (activeWaveCard) setActiveWave(null);
+    if (card && card !== activeWaveCard) setActiveWave(card);   // sigue animando hasta que se toque otra tarjeta
 }
 document.addEventListener('touchstart', onFingerDown, { passive: true, capture: true });
 document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') onFingerDown(e); }, { passive: true, capture: true });
@@ -500,7 +506,7 @@ document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' 
 // detener cuando la tarjeta activa sale de la pantalla (ahorra batería)
 const waveObserver = ('IntersectionObserver' in window) ? new IntersectionObserver(entries => {
     entries.forEach(en => {
-        if (!en.isIntersecting && en.target === activeWaveCard) setActiveWave(null);
+        // (se mantiene animando hasta que se toque otra tarjeta)
     });
 }, { threshold: 0 }) : null;
 function scheduleCenterWave() {
@@ -684,7 +690,7 @@ document.addEventListener('pointerdown', function(e) {
     if (!currentFilterMember) return;
     const t = e.target;
     if (!t || !t.closest) return;
-    if (IS_TOUCH && t.closest('#plansGrid .st-card')) return;   // en celular, tocar tarjeta = animar
+    if (e.pointerType !== 'mouse' && t.closest('#plansGrid .st-card')) return;   // tocar tarjeta con el dedo = animar
     if (t.closest('#filterBanner, #customDropdownBtn, #customDropdownList, #clearBtn')) return;
     window.clearFilter();
 }, true);
