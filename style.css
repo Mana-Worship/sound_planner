@@ -192,3 +192,7 @@ body input:focus, body select:focus, body textarea:focus { border-color: var(--a
 }
 .st-tag.is-live::before { animation: live-ripple 2s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .st-tag.is-live::before { animation: none; } }
+
+/* Títulos del resumen: si no caben, bajan a una segunda línea en vez de cortarse */
+.st-sub-wrap { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+.st-head-top { align-items: flex-start; }

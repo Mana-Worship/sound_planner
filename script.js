@@ -434,19 +434,56 @@ function attachWaveAnimation(card) {
         raf = requestAnimationFrame(frame);
     };
 
-    card.addEventListener('mouseenter', () => {
+    const startWave = () => {
         if (raf || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         last = 0;
         // arranca desde la forma estática para que no haya salto inicial
         shown = Array.from({ length: bands }, (_, b) => base[b * BAND] || 1);
         raf = requestAnimationFrame(frame);
-    });
-    card.addEventListener('mouseleave', () => {
+    };
+    const stopWave = () => {
+        if (!raf) return;
         cancelAnimationFrame(raf);
         raf = null;
         paintDotWave(svg, base);
+    };
+    card._waveStart = startWave;
+    card._waveStop = stopWave;
+
+    if (!window.matchMedia('(hover: none)').matches) {
+        card.addEventListener('mouseenter', startWave);
+        card.addEventListener('mouseleave', stopWave);
+    }
+}
+
+// En celulares (sin hover) se anima la tarjeta que está en el centro de la pantalla
+const IS_TOUCH = window.matchMedia('(hover: none)').matches;
+let centerWaveTicking = false;
+function updateCenterWave() {
+    centerWaveTicking = false;
+    const cards = document.querySelectorAll('#plansGrid .st-card');
+    const mid = window.innerHeight / 2;
+    let best = null, bestDist = Infinity;
+    cards.forEach(card => {
+        const r = card.getBoundingClientRect();
+        const center = r.top + r.height / 2;
+        const dist = Math.abs(center - mid);
+        if (r.bottom > 0 && r.top < window.innerHeight && dist < bestDist) { best = card; bestDist = dist; }
+    });
+    // solo cuenta si la tarjeta está realmente cerca del centro
+    if (best && bestDist > window.innerHeight * 0.3) best = null;
+    cards.forEach(card => {
+        if (card === best) card._waveStart && card._waveStart();
+        else card._waveStop && card._waveStop();
     });
 }
+function scheduleCenterWave() {
+    if (!IS_TOUCH || centerWaveTicking) return;
+    centerWaveTicking = true;
+    requestAnimationFrame(updateCenterWave);
+}
+window.addEventListener('scroll', scheduleCenterWave, { passive: true });
+window.addEventListener('resize', scheduleCenterWave);
 
 window.renderMainView = function() {
     if (!window.dataReady) {
@@ -574,6 +611,7 @@ window.renderMainView = function() {
         attachWaveAnimation(card);
     });
 
+    scheduleCenterWave();
     document.getElementById('totalServicesCount').textContent = String(plansList.length).padStart(2, '0');
 
     const filterBanner = document.getElementById('filterBanner');
