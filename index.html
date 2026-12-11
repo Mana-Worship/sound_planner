@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es" class="is-loading">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MANÁ Sound Team - Planner</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@500;600;700;800;900&family=Orbitron:wght@400;500;600&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Firebase SDK (Modular CDN) -->
+    <script type="module" src="firebase.js?v=24"></script>
+
+
+    <script src="tailwind-config.js?v=24"></script>
+    <link rel="stylesheet" href="style.css?v=24">
+</head>
+<body class="min-h-screen pb-20">
+
+    <!-- TOP NAVIGATION HEADER -->
+    <header class="no-print st-header sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- Brand Title with Larger Logo & Perfectly Aligned Heights -->
+                <div class="flex items-center gap-4">
+                    <div class="w-16 h-16 overflow-hidden st-logo flex items-center justify-center flex-shrink-0">
+                        <img src="assets/mana_worship_logo.jpg" alt="MANÁ Sound Team Logo" class="w-full h-full object-contain p-0.5" style="transform: scale(1.056);">
+                    </div>
+                    <div class="flex flex-col justify-center gap-1.5">
+                        <h1 class="st-brand">MANÁ SOUND TEAM</h1>
+                        <span class="st-brand-sub">TEAM PLANNER</span>
+                        <p class="st-status mt-1" id="monthSubHeader">Planificador de Servicios • Diciembre 2026</p>
+                    </div>
+                </div>
+
+                <!-- Controls & Filters -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- Member Selector Filter -->
+                    <div class="relative flex-1 sm:flex-initial min-w-[220px]">
+                        <button type="button" onclick="toggleCustomDropdown()" id="customDropdownBtn" class="w-full flex items-center justify-between pl-3.5 pr-4 py-2.5 bg-[#141210] border border-white/10 text-sm rounded-2xl text-gray-200 hover:bg-[#1A1714] transition shadow-inner cursor-pointer">
+                            <span class="flex items-center gap-2.5 truncate">
+                                <i class="fa-solid fa-user-check text-coralLight text-sm"></i>
+                                <span id="customDropdownLabel" class="truncate font-medium">🔍 Ver Mi Agenda...</span>
+                            </span>
+                            <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform duration-200" id="dropdownChevron"></i>
+                        </button>
+
+                        <!-- Dropdown Menu List -->
+                        <div id="customDropdownList" class="absolute left-0 right-0 mt-2 bg-[#141210] border border-white/15 rounded-2xl shadow-2xl max-h-[450px] overflow-y-auto hidden z-50 p-2 space-y-1" style="background:#161514;">
+                            <!-- Items generados dinámicamente -->
+                        </div>
+                    </div>
+
+                    <!-- Clear Filter Button -->
+                    <button id="clearBtn" onclick="clearFilter()" class="hidden px-3.5 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-sm font-medium rounded-2xl transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-xmark"></i> Limpiar
+                    </button>
+
+                    <!-- Admin Access Button -->
+                    <button onclick="openAuthModal()" class="px-4 py-2.5 bg-[#141210] hover:bg-[#1A1714] text-rose-200 border border-white/10 text-sm font-semibold rounded-2xl transition flex items-center gap-2 shadow-lg">
+                        <i class="fa-solid fa-lock text-coralLight"></i> <span class="hidden sm:inline">Admin Access</span><span class="sm:hidden">+ Plan</span>
+                    </button>
+
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTAINER -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+        <!-- Modal de Autenticación Admin -->
+        <div id="authModal" class="modal-overlay hidden">
+            <div class="glass-modal p-8" style="max-width: 380px; text-align: center;">
+                <h3 class="text-xl font-bold mb-2 text-white">Admin Access</h3>
+                <p style="font-size: 0.9rem; color: #94a3b8; margin-bottom: 1.25rem;">
+                    Enter your pass:
+                </p>
+                <div class="relative mb-5">
+                    <input type="password" id="adminPasswordInput" placeholder="Password" autocomplete="off" onkeydown="if(event.key==='Enter' && !event.isComposing){ event.preventDefault(); submitAuth(); }" class="w-full pl-4 pr-14 py-3 rounded-2xl border border-white/10 bg-[#0B0A09] text-white text-sm focus:outline-none focus:ring-2 focus:ring-coralGlow">
+                    <button type="button" id="pwEyeBtn" class="pw-eye" onclick="togglePasswordVisibility()" aria-label="Mostrar u ocultar la clave" title="Mostrar clave"><i class="fa-solid fa-eye" id="pwEyeIcon"></i></button>
+                </div>
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+                    <button onclick="closeAuthModal()" class="px-4 py-2.5 rounded-2xl border border-white/10 text-gray-300 hover:bg-white/5 text-sm transition">Cancel</button>
+                    <button onclick="submitAuth()" class="btn-coral text-sm">Enter</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Filter Indicator Banner -->
+        <div id="filterBanner" class="hidden mb-10 p-5 rounded-3xl glow-coral-pill flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 backdrop-blur-md">
+            <div class="flex items-start gap-3.5">
+                <i class="fa-solid fa-user-tag text-coralLight text-xl mt-1"></i>
+                <div>
+                    <p class="text-sm text-gray-200 font-medium">Mostrando participaciones de: <strong id="filterMemberName" class="text-white text-base font-bold"></strong></p>
+                    <p class="text-xs text-rose-200 font-medium mt-1 leading-relaxed" id="filterDetailedSchedule"></p>
+                    <p class="text-xs text-gray-300 font-normal mt-0.5" id="filterStats"></p>
+                </div>
+            </div>
+            <button onclick="clearFilter()" class="text-xs text-rose-200 hover:text-white underline font-semibold transition whitespace-nowrap self-start sm:self-center">Ver todos los servicios</button>
+        </div>
+
+        <!-- Resumen del Mes -->
+        <div class="mb-6 grid grid-cols-2 gap-5">
+            <div class="glass-card p-6">
+                <div class="st-head mb-4"><span class="st-sub">Servicios programados</span></div>
+                <span class="st-stat-val" id="totalServicesCount">0</span>
+            </div>
+            <div class="glass-card p-6">
+                <div class="st-head mb-4"><span class="st-sub">Personas asignadas</span><span class="st-tag is-live">Live</span></div>
+                <span class="st-stat-val accent" id="totalMembersCount">0</span>
+            </div>
+        </div>
+
+        <!-- ENLACES -->
+        <div class="mb-10 flex items-center gap-3 flex-wrap text-sm">
+            <a href="https://mana-worship.github.io/assignment_team/" target="_blank" rel="noopener noreferrer" class="st-pill hover:text-white transition cursor-pointer">
+                <b></b>
+                <span>Asignación de Equipo</span>
+                <i class="fa-solid fa-arrow-up-right-from-square text-[11px] opacity-80"></i>
+            </a>
+        </div>
+
+        <!-- CARDS GRID -->
+        <div id="plansGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Dynamic Cards render here -->
+        </div>
+
+        <!-- Pie -->
+        <div class="no-print mt-16 flex items-end justify-between gap-6 flex-wrap">
+            <p class="st-tagline">SOUND CHECK<br>EVERY SERVICE<span class="cursor"> _</span></p>
+            <p class="st-tagline text-right">MANÁ<br>Sound Team</p>
+        </div>
+    </main>
+
+    <!-- ADMIN BUILDER MODAL -->
+    <div id="adminModal" class="fixed inset-0 bg-black/85 backdrop-blur-xl z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass-modal w-full max-w-4xl max-h-[90vh] flex flex-col my-auto border border-white/10">
+            <!-- Modal Header -->
+            <div class="p-6 border-b border-white/10 flex items-center justify-between">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-2xl glow-coral-pill flex items-center justify-center text-coralLight">
+                        <i class="fa-solid fa-sliders text-base"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold text-white">Panel Administrador - Plan Mensual</h3>
+                        <p class="text-xs text-gray-400">Configura el mes y los servicios</p>
+                    </div>
+                </div>
+                <button onclick="closeAdminModal()" class="text-gray-400 hover:text-white text-2xl px-2 transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Scrollable Content -->
+            <div class="p-8 overflow-y-auto space-y-8">
+                <!-- Mes del plan -->
+                <div class="bg-[#0B0A09] p-5 rounded-3xl border border-white/10 grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Mes / Período del Plan</label>
+                        <input type="text" id="monthInput" value="Diciembre 2026" class="w-full bg-[#141210] border border-white/10 text-sm rounded-2xl p-3.5 text-white focus:border-coralGlow focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Dynamic Weeks Section -->
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h4 class="text-sm font-bold text-coralLight uppercase tracking-widest">Semanas / Servicios del Mes</h4>
+                        <button onclick="addNewWeekForm()" class="px-4 py-2 glow-coral-pill text-white rounded-2xl text-xs font-semibold transition flex items-center gap-2 shadow-md cursor-pointer">
+                            <i class="fa-solid fa-plus"></i> + Agregar Otro Servicio/Semana
+                        </button>
+                    </div>
+
+                    <!-- Container for interactive week forms -->
+                    <div id="weeksBuilderContainer" class="space-y-6">
+                        <!-- Dynamic week builder blocks inserted here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-6 border-t border-white/10 bg-[#0B0A09]/80 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <button onclick="exportJSONBackup()" class="px-4 py-2.5 bg-[#141210] hover:bg-[#1A1714] text-gray-300 text-xs font-medium rounded-2xl border border-white/10 transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+                        <i class="fa-solid fa-download"></i> Respaldar JSON
+                    </button>
+                    <button onclick="resetDefaultPlans()" class="px-4 py-2.5 bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-700/40 text-xs font-medium rounded-2xl transition shadow-sm cursor-pointer">
+                        Restablecer Original
+                    </button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="closeAdminModal()" class="px-5 py-2.5 bg-[#141210] hover:bg-[#1A1714] text-gray-300 text-xs font-semibold rounded-2xl border border-white/10 transition cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button onclick="saveAllAdminPlans()" class="px-7 py-2.5 btn-coral text-xs font-bold rounded-2xl flex items-center gap-2 shadow-lg cursor-pointer">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Plan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- APPLICATION LOGIC -->
+    <script src="script.js?v=3"></script>
+</body>
+</html>
