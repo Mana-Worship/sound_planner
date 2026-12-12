@@ -91,7 +91,7 @@ label.text-xs, span.text-xs.uppercase { font-size: 10.5px; }
 .st-stat-val.accent { color: var(--accent); }
 
 .st-tagline { font-family: var(--dot); font-weight: 700; font-size: 22px; letter-spacing: .08em; color: rgba(236,232,227,.55); line-height: 1.25; }
-.st-tagline .cursor { color: var(--accent); animation: blink 1.1s steps(1) infinite; }
+.st-tagline .cursor, .st-brand-sub .cursor { color: var(--accent); animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* ---------- Modales y botones ---------- */

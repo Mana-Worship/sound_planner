@@ -364,7 +364,13 @@ function buildDotWave(seedText) {
             dots += `<circle data-c="${c}" data-k="${k}" cx="${x}" cy="${y.toFixed(1)}" r="${r}"/>`;
         }
     }
-    const svg = `<svg class="st-wave" data-levels="${levels.join(',')}" data-rows="${rows}" data-hot="${hotFrom}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${dots}</svg>`;
+    let halos = '';
+    for (let c = 0; c < cols; c++) {
+        const x = c * gapX + gapX / 2;
+        halos += `<ellipse class="st-halo" data-hc="${c}" cx="${x}" cy="${height}" rx="6" ry="5" fill="url(#${c >= hotFrom ? 'gH' : 'gW'})" opacity="0"/>`;
+    }
+    const defs = `<defs><radialGradient id="gW"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".55"/><stop offset=".45" stop-color="#E9E4DE" stop-opacity=".18"/><stop offset="1" stop-color="#E9E4DE" stop-opacity="0"/></radialGradient><radialGradient id="gH"><stop offset="0" stop-color="#FF8A5C" stop-opacity="1"/><stop offset=".4" stop-color="#FF4B1F" stop-opacity=".5"/><stop offset="1" stop-color="#FF4B1F" stop-opacity="0"/></radialGradient></defs>`;
+    const svg = `<svg class="st-wave" data-levels="${levels.join(',')}" data-rows="${rows}" data-hot="${hotFrom}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${defs}${halos}${dots}</svg>`;
     return svg;
 }
 
@@ -380,6 +386,9 @@ function paintDotWave(svg, levels) {
             (svg._dots[c] = svg._dots[c] || [])[k] = dot;
         });
         svg._painted = [];
+        svg._halos = [];
+        svg.querySelectorAll('.st-halo').forEach(h => { svg._halos[Number(h.dataset.hc)] = h; });
+        svg._cy = (k) => 0;
     }
     for (let c = 0; c < svg._dots.length; c++) {
         const lv = levels[c];
@@ -388,9 +397,19 @@ function paintDotWave(svg, levels) {
         for (let k = 0; k < col.length; k++) {
             const dot = col[k]; if (!dot) continue;
             const on = k < lv;
-            dot.setAttribute('fill', on ? (c >= hotFrom ? '#FF4B1F' : '#E9E4DE') : 'rgba(255,255,255,0.07)');
-            dot.setAttribute('opacity', on ? (0.5 + 0.5 * (k / rows)).toFixed(2) : '1');
+            const peak = on && k === lv - 1 && lv >= (svg._peakLv ? svg._peakLv[c] : rows - 3);   // el brillo solo aparece en el pico
+            const hot = c >= hotFrom;
+            dot.setAttribute('fill', on ? (peak ? (hot ? '#FFB08F' : '#FFFFFF') : (hot ? '#FF4B1F' : '#E9E4DE')) : 'rgba(255,255,255,0.07)');
+            dot.setAttribute('opacity', on ? (peak ? '1' : (0.5 + 0.5 * (k / rows)).toFixed(2)) : '1');
+            dot.setAttribute('r', peak ? (hot ? '2.1' : '1.9') : '1.25');
+            if (peak) {
+                const h = svg._halos && svg._halos[c];
+                if (h) { h.setAttribute('cy', dot.getAttribute('cy')); h.setAttribute('rx', hot ? '8' : '7'); h.setAttribute('ry', hot ? '7' : '6'); }
+            }
         }
+        const hh = svg._halos && svg._halos[c];
+        if (hh) hh.setAttribute('opacity', lv >= (svg._peakLv ? svg._peakLv[c] : rows - 3) ? (c >= hotFrom ? '0.65' : '1') : '0');
+        if (lv < 1 && svg._halos && svg._halos[c]) svg._halos[c].setAttribute('opacity', '0');
         svg._painted[c] = lv;
     }
 }
@@ -414,9 +433,51 @@ function attachWaveAnimation(card) {
         f3: 2.8 + Math.random() * 2.2,  p3: Math.random() * 6.28
     }));
 
+    const BPM = 124, beat = 60 / BPM;
+    // Ritmo + osciladores de cada banda en un instante dado
+    const computeRaw = (clk) => {
+        const phase = (clk % beat) / beat;
+        const kick = Math.exp(-phase * 5.5);
+        const bar = Math.floor(clk / beat) % 2;
+        const snare = bar === 1 ? Math.exp(-phase * 7) : 0;
+        return osc.map((o, b) => {
+            const x = b / (bands - 1);
+            const tilt = 0.95 - x * 0.25;
+            const music = 0.42
+                + 0.26 * Math.sin(clk * o.f1 * 6.28 + o.p1)
+                + 0.12 * Math.sin(clk * o.f2 * 6.28 + o.p2)
+                + 0.07 * Math.sin(clk * o.f3 * 6.28 + o.p3);
+            const bassW = Math.max(0, 1 - x * 2.2);
+            const midW = Math.exp(-Math.pow((x - 0.55) / 0.25, 2));
+            return tilt * music + kick * 0.32 * bassW + snare * 0.22 * midW;
+        });
+    };
+    const targetsAt = (raw) => raw.map((v, b) => {
+        const l = raw[b - 1] ?? v, r = raw[b + 1] ?? v;
+        return rows * Math.max(0.06, Math.min(0.97, 1.2 * (v * 0.72 + (l + r) * 0.14)));
+    });
+    // Pico real de CADA banda: se simula el movimiento y se toma lo más alto que de verdad alcanza.
+    // El brillo aparece cuando la barra llega cerca de ese pico (así también las del centro).
+    // Se simula la barra ya suavizada (como se ve en pantalla) y se toma su nivel más alto frecuente (percentil 98).
+    const sim = Array.from({ length: bands }, () => []);
+    {
+        let sh = new Array(bands).fill(rows * 0.4);
+        const dtS = 1 / 30;
+        for (let t = 0; t < 300; t += dtS) {
+            const tg = targetsAt(computeRaw(t));
+            for (let b = 0; b < bands; b++) {
+                const k = tg[b] > sh[b] ? 16 : 6;
+                sh[b] += (tg[b] - sh[b]) * (1 - Math.exp(-k * dtS));
+                if (t > 2) sim[b].push(Math.round(sh[b]));
+            }
+        }
+    }
+    const bandPeak = sim.map(arr => { arr.sort((a, b) => a - b); return arr[Math.floor(arr.length * 0.98)]; });
+    svg._peakLv = [];
+    for (let c = 0; c < cols; c++) svg._peakLv[c] = Math.max(4, bandPeak[Math.floor(c / BAND)]);
+
     let raf = null, last = 0, clock = 0;
     let shown = new Array(bands).fill(0);
-    const BPM = 124, beat = 60 / BPM;
 
     const frame = (now) => {
         if (!last) last = now;
@@ -424,22 +485,7 @@ function attachWaveAnimation(card) {
         last = now;
         clock += dt;
 
-        const phase = (clock % beat) / beat;                     // 0..1 dentro de cada pulso
-        const kick = Math.exp(-phase * 5.5);                     // bombo en cada pulso
-        const bar = Math.floor(clock / beat) % 2;
-        const snare = bar === 1 ? Math.exp(-phase * 7) : 0;      // caja en pulsos alternos
-
-        const raw = osc.map((o, b) => {
-            const x = b / (bands - 1);
-            const tilt = 0.95 - x * 0.25;                        // graves un poco más llenos
-            const music = 0.42
-                + 0.26 * Math.sin(clock * o.f1 * 6.28 + o.p1)
-                + 0.12 * Math.sin(clock * o.f2 * 6.28 + o.p2)
-                + 0.07 * Math.sin(clock * o.f3 * 6.28 + o.p3);
-            const bassW = Math.max(0, 1 - x * 2.2);
-            const midW = Math.exp(-Math.pow((x - 0.55) / 0.25, 2));
-            return tilt * music + kick * 0.32 * bassW + snare * 0.22 * midW;
-        });
+        const raw = computeRaw(clock);
 
         for (let b = 0; b < bands; b++) {
             const l = raw[b - 1] ?? raw[b], r = raw[b + 1] ?? raw[b];
